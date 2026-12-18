@@ -23,6 +23,7 @@ JobTrail is a full-stack MERN application for keeping track of job applications.
 - [Engineering decisions](#engineering-decisions)
 - [Bugs found and fixed](#bugs-found-and-fixed)
 - [Known limitations](#known-limitations)
+- [AI development experience (Code0)](#ai-development-experience-code0)
 
 ## Features
 
@@ -271,3 +272,26 @@ npm run lint     # ESLint for both packages
 - **Search** uses a case-insensitive regex, which can't use an index. Fine for personal-scale data; a MongoDB text index would be needed at large scale.
 - **Rate limiting** is stored in memory, so it resets on restart and is per-instance; multiple servers would need a shared store such as Redis.
 - **Follow-up "today"** is based on UTC on the server, so overdue counts can differ by a few hours from the user's local midnight.
+
+## AI development experience (Code0)
+
+I used the **Code0** VS Code extension (Code-Zero agent, OpenRouter provider, free "Auto" model) on this repository for two kinds of work: understanding existing code and reviewing/fixing code. I treated its output as a suggestion to be checked, not as an answer: every claim was compared with the real files, and every code change was run through the linter, the full test suite and, where relevant, a test that shows the problem really existed.
+
+Two honest observations about the experience:
+- The free model was **inconsistent**. A broad request ("review these two files") gave a poor result, while a narrow, specific request gave a useful one. Being precise about the question made the biggest difference.
+- Its output needed review every time. Both of its answers contained mistakes that I found by checking (listed below).
+- I reached the daily limit of the free OpenRouter plan, so I documented the two tasks I completed rather than padding the list.
+
+### Tasks where I used Code0
+
+**1. Understanding the request flow of `PATCH /api/applications/:id`**
+- **What I asked:** "Explain how a request to PATCH /api/applications/:id flows through the server code."
+- **How it helped:** Code0 read the routes, middleware, validators, controller and model and produced a step-by-step walkthrough. It correctly identified the order (router → JWT auth → validation → controller → Mongoose → MongoDB), the ownership check in `findOwned`, and the `pre('save')` hook that records status history.
+- **What I verified myself:** I opened each file it referred to and compared. Most of it was right, but I found mistakes: it said the `validate` middleware lives in `validators/applicationValidator.js`, but that file only holds the rules, and `validate` is in `middleware/validate.js`; it said saving "preserves timestamps", but `timestamps: true` means `updatedAt` is updated on every save; and it left out the global middleware in `app.js` (Helmet, CORS, the 100 kb JSON body limit) and how thrown errors reach the central `errorHandler` through `asyncHandler`.
+- **Outcome:** I understood the full request lifecycle, and learned to check an AI's file and line references against the code instead of trusting them.
+
+**2. Reviewing and fixing the password validation**
+- **What I asked:** First, a general review of `applicationValidator.js` and `authValidator.js` for missing validation or security issues. Then, because that was not useful, a focused question: bcrypt only uses the first 72 *bytes* of a password, but the validator limits 72 *characters*. Is that a bug, and can it be fixed?
+- **How it helped:** The general review opened only one of the two files and reported a meaningless "finding" (comparing a field with itself), which it itself called unnecessary. On the focused question, Code0 confirmed the problem, changed the rule to count bytes with `Buffer.byteLength`, and added tests.
+- **What I verified myself:** I reproduced the bug independently first: a 100-byte and a different 92-byte password with the same first 72 bytes matched the same bcrypt hash. I then ran the linter and the full test suite on Code0's change. Its first version failed lint (an unused variable) and its tests would have passed even without the fix, so I sent it back with those points. For the second version I put the old validator back and confirmed the new tests fail against it and pass with the fix.
+- **Outcome:** Password length is now validated in bytes. Three new tests cover a 100-byte multi-byte password (rejected), exactly 72 bytes (accepted) and 73 bytes (rejected). All 88 API tests and lint pass, and the CI run is green. The change is listed as bug #7 above.
