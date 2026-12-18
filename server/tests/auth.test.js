@@ -51,6 +51,37 @@ describe('POST /api/auth/register', () => {
       .expect(400);
     expect(fieldsOf(res)).toContain('email');
   });
+
+  // Byte-length validation (bcrypt truncates at 72 bytes, not 72 characters).
+  it('rejects a password exceeding 72 bytes (50 repeated "é" = 100 bytes)', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      name: 'ByteTest',
+      email: 'bytetest@example.com',
+      password: 'é'.repeat(50), // 50 × 2 bytes = 100 bytes > 72
+    }).expect(400);
+    expect(res.body.error.details).toContainEqual(
+      expect.objectContaining({ field: 'password', message: 'Password must be at most 72 bytes' })
+    );
+  });
+
+  it('accepts a 72-byte password (e.g. 71 "a" chars + "1" = 72 bytes)', async () => {
+    await request(app).post('/api/auth/register').send({
+      name: 'ByteAccept',
+      email: 'byteaccept@example.com',
+      password: 'a'.repeat(71) + '1', // exactly 72 bytes, contains a letter and a number
+    }).expect(201);
+  });
+
+  it('rejects a 73-byte password', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      name: 'ByteReject',
+      email: 'bytereject@example.com',
+      password: 'a'.repeat(72) + '1', // 73 bytes > 72
+    }).expect(400);
+    expect(res.body.error.details).toContainEqual(
+      expect.objectContaining({ field: 'password', message: 'Password must be at most 72 bytes' })
+    );
+  });
 });
 
 describe('POST /api/auth/login', () => {

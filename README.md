@@ -211,10 +211,10 @@ npm test         # all tests (API, then web)
 npm run lint     # ESLint for both packages
 ```
 
-**136 automated tests.** GitHub Actions runs lint, tests and the production build on every push.
+**139 automated tests.** GitHub Actions runs lint, tests and the production build on every push.
 
-**API: 85 integration tests** (`server/tests`). They run against a real MongoDB started in memory, so no setup is needed, and they check the database directly after writes, not only the HTTP response.
-- **Auth:** registration, password hashing, duplicate emails (case-insensitive), password rules, login, identical errors for wrong email and wrong password, missing, malformed, forged and expired tokens, deleted users, rate limiting, NoSQL injection attempts.
+**API: 88 integration tests** (`server/tests`). They run against a real MongoDB started in memory, so no setup is needed, and they check the database directly after writes, not only the HTTP response.
+- **Auth:** registration, password hashing, duplicate emails (case-insensitive), password rules (including the 72-byte limit bcrypt enforces, tested with multi-byte characters and the exact boundary), login, identical errors for wrong email and wrong password, missing, malformed, forged and expired tokens, deleted users, rate limiting, NoSQL injection attempts.
 - **Applications:** create with defaults and trimming; 12 invalid-input cases (bad status, `javascript:` URLs, negative or boolean salary, oversized text, wrong types); mass assignment; malformed JSON; 413 for large bodies.
 - **Queries:** status filter, search across fields, combined filters, regex characters treated as text, pagination including past the last page, sort orders, invalid query parameters.
 - **Updates and deletes:** partial updates, status history (not recorded for non-status edits), clearing optional fields, blanking required fields, delete, 404s.
@@ -259,8 +259,9 @@ npm run lint     # ESLint for both packages
 4. **Jest could not connect to MongoDB.** With MongoDB driver v7, connections inside Jest's sandbox failed with `Missing required sub-document 'driver'`, while the same code worked in plain Node. The test runner was switched to Vitest.
 5. **CSV formula injection.** A company or note starting with `=`, `+`, `-` or `@` would run as a formula in Excel. Such cells are now prefixed with `'`.
 6. **Regex injection in search.** User input is escaped before being used in a MongoDB `$regex`, so `.*` is treated as text.
-7. **Route order.** `/stats` and `/export` are registered before `/:id`, otherwise "stats" would be validated as an id.
-8. **Toast timer reset.** The toast's close callback was recreated on every render, restarting its timer during data reloads. It is now a stable callback.
+7. **Passwords longer than 72 bytes were silently truncated.** bcrypt only uses the first 72 *bytes*, but the validator limited 72 *characters*, so long passwords with accented or non-English characters were cut off and two different passwords could match the same hash. The rule now counts bytes, with tests for 100-byte, 72-byte and 73-byte passwords.
+8. **Route order.** `/stats` and `/export` are registered before `/:id`, otherwise "stats" would be validated as an id.
+9. **Toast timer reset.** The toast's close callback was recreated on every render, restarting its timer during data reloads. It is now a stable callback.
 
 ## Known limitations
 

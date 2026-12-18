@@ -7,6 +7,12 @@ const email = body('email')
   .isEmail().withMessage('Enter a valid email address')
   .toLowerCase();
 
+// bcrypt truncates at 72 bytes. Validate byte length, not character length.
+const passwordByteLength = (value) => {
+  if (typeof value !== 'string') return false;
+  return Buffer.byteLength(value, 'utf8') <= 72;
+};
+
 const registerRules = [
   body('name').isString().withMessage('Name is required').trim()
     .notEmpty().withMessage('Name is required')
@@ -14,7 +20,8 @@ const registerRules = [
   email,
   // bcrypt only uses the first 72 bytes, hence the upper limit.
   body('password').isString().withMessage('Password is required')
-    .isLength({ min: 8, max: 72 }).withMessage('Password must be 8-72 characters')
+    .isLength({ min: 8 }).withMessage('Password must be at least 8 characters')
+    .custom(passwordByteLength).withMessage('Password must be at most 72 bytes')
     .matches(/[A-Za-z]/).withMessage('Password must contain a letter')
     .matches(/\d/).withMessage('Password must contain a number'),
 ];
