@@ -9,7 +9,6 @@ function notFound(req, _res, next) {
  * Central error handler: turns known error types into consistent JSON
  * responses of the shape { error: { message, details? } }.
  */
-// eslint-disable-next-line no-unused-vars
 function errorHandler(err, _req, res, _next) {
   let status = 500;
   let message = 'Internal server error';
@@ -26,10 +25,16 @@ function errorHandler(err, _req, res, _next) {
   } else if (err instanceof mongoose.Error.CastError) {
     status = 400;
     message = `Invalid value for ${err.path}`;
+  } else if (err.code === 11000) {
+    // Unique index violation, e.g. two sign-ups with the same email at once.
+    status = 409;
+    message = 'A record with this value already exists';
   } else if (err.type === 'entity.parse.failed') {
-    // Malformed JSON body from express.json()
     status = 400;
     message = 'Request body is not valid JSON';
+  } else if (err.type === 'entity.too.large') {
+    status = 413;
+    message = 'Request body is too large';
   }
 
   if (status === 500 && process.env.NODE_ENV !== 'test') {

@@ -2,26 +2,33 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const createApp = require('./app');
 const connectDB = require('./config/db');
-
-const PORT = process.env.PORT || 5000;
+const loadConfig = require('./config/env');
 
 async function start() {
+  let config;
   try {
-    await connectDB(process.env.MONGODB_URI);
+    config = loadConfig();
+    await connectDB(config.mongoUri);
   } catch (err) {
-    console.error('Failed to connect to MongoDB:', err.message);
+    console.error(`Startup failed: ${err.message}`);
     process.exit(1);
   }
 
-  const server = createApp().listen(PORT, () => {
-    console.log(`API listening on http://localhost:${PORT}`);
+  const server = createApp(config).listen(config.port, () => {
+    console.log(`API listening on http://localhost:${config.port}`);
+  });
+
+  server.on('error', (err) => {
+    console.error(err.code === 'EADDRINUSE' ? `Port ${config.port} is already in use.` : err);
+    process.exit(1);
   });
 
   // Close the HTTP server and DB connection cleanly on Ctrl+C / container stop.
-  const shutdown = async () => {
-    server.close();
-    await mongoose.connection.close();
-    process.exit(0);
+  const shutdown = () => {
+    server.close(async () => {
+      await mongoose.connection.close();
+      process.exit(0);
+    });
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
