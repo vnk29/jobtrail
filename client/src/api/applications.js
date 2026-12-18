@@ -1,53 +1,28 @@
-// Thin wrapper around fetch for the /api/applications endpoints.
-// Every function returns the `data` part of the response or throws an
-// ApiRequestError carrying the server's message and field-level details.
+import { apiRequest } from './client';
 
-const BASE = '/api/applications';
+const toQuery = (params) => {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') qs.set(k, v);
+  });
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+};
 
-export class ApiRequestError extends Error {
-  constructor(message, status, details = []) {
-    super(message);
-    this.status = status;
-    this.details = details;
-  }
-}
+export const listApplications = ({ status, search, sort, page, limit }) =>
+  apiRequest(`/applications${toQuery({ status, search, sort, page, limit })}`);
 
-async function request(path, options = {}) {
-  let res;
-  try {
-    res = await fetch(`${BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
-  } catch {
-    throw new ApiRequestError('Cannot reach the server. Is the API running?', 0);
-  }
-
-  if (res.status === 204) return null;
-
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new ApiRequestError(body.error?.message || `Request failed (${res.status})`, res.status, body.error?.details);
-  }
-  return body;
-}
-
-export function listApplications({ status, search, sort, page, limit }) {
-  const params = new URLSearchParams();
-  if (status) params.set('status', status);
-  if (search) params.set('search', search);
-  if (sort) params.set('sort', sort);
-  if (page) params.set('page', page);
-  if (limit) params.set('limit', limit);
-  return request(`?${params}`);
-}
-
-export const getStats = () => request('/stats').then((b) => b.data);
+export const getStats = () => apiRequest('/applications/stats').then((r) => r.data);
 
 export const createApplication = (data) =>
-  request('', { method: 'POST', body: JSON.stringify(data) }).then((b) => b.data);
+  apiRequest('/applications', { method: 'POST', body: data }).then((r) => r.data);
 
 export const updateApplication = (id, data) =>
-  request(`/${id}`, { method: 'PATCH', body: JSON.stringify(data) }).then((b) => b.data);
+  apiRequest(`/applications/${id}`, { method: 'PATCH', body: data }).then((r) => r.data);
 
-export const deleteApplication = (id) => request(`/${id}`, { method: 'DELETE' });
+export const deleteApplication = (id) => apiRequest(`/applications/${id}`, { method: 'DELETE' });
+
+export const exportApplications = ({ status, search, sort }) =>
+  apiRequest(`/applications/export${toQuery({ status, search, sort })}`, {}, 'blob');
+
+export const getApplication = (id) => apiRequest(`/applications/${id}`).then((r) => r.data);

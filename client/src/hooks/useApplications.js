@@ -1,40 +1,53 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getStats, listApplications } from '../api/applications';
 
+const EMPTY = { key: null, items: [], pagination: { page: 1, totalPages: 1, total: 0 }, stats: null, error: '' };
+
 /**
- * Loads the application list (for the given filters) and the status stats.
- * Returns the data plus a `reload` function to call after any change.
+ * Loads the application list (for the given query) and the dashboard stats.
+ *
+ * - `loading` is derived: true until the result for the current query has
+ *   arrived. Previous results stay on screen meanwhile, so the page doesn't
+ *   flash empty while filtering.
+ * - A response for an outdated query (e.g. an older search) is ignored.
+ * - `reload()` refetches; `setItems()` allows optimistic updates.
  */
-export default function useApplications(filters) {
-  const [items, setItems] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+export default function useApplications({ status, search, sort, page, limit }) {
+  const [version, setVersion] = useState(0);
+  const [result, setResult] = useState(EMPTY);
 
-  const { status, search, sort, page, limit } = filters;
-
-  const reload = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [list, s] = await Promise.all([
-        listApplications({ status, search, sort, page, limit }),
-        getStats(),
-      ]);
-      setItems(list.data);
-      setPagination(list.pagination);
-      setStats(s);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [status, search, sort, page, limit]);
+  const requestKey = JSON.stringify([status, search, sort, page, limit, version]);
 
   useEffect(() => {
-    reload();
-  }, [reload]);
+    let cancelled = false;
+    Promise.all([listApplications({ status, search, sort, page, limit }), getStats()])
+      .then(([list, stats]) => {
+        if (!cancelled) {
+          setResult({ key: requestKey, items: list.data, pagination: list.pagination, stats, error: '' });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setResult((r) => ({ ...r, key: requestKey, error: err.message }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, status, search, sort, page, limit]);
 
-  return { items, pagination, stats, loading, error, reload };
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const setItems = useCallback(
+    (update) => setResult((r) => ({ ...r, items: typeof update === 'function' ? update(r.items) : update })),
+    []
+  );
+
+  return {
+    items: result.items,
+    pagination: result.pagination,
+    stats: result.stats,
+    error: result.error,
+    loading: result.key !== requestKey,
+    hasLoaded: result.key !== null,
+    reload,
+    setItems,
+  };
 }

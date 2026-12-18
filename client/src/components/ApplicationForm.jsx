@@ -1,29 +1,8 @@
 import { useState } from 'react';
 import { STATUSES, STATUS_LABELS } from '../constants';
-
-const EMPTY = { company: '', role: '', status: 'applied', location: '', jobUrl: '', salary: '', appliedDate: '', notes: '' };
-
-// Convert an API record into form field values (all strings).
-function toForm(app) {
-  if (!app) return { ...EMPTY, appliedDate: new Date().toISOString().slice(0, 10) };
-  return {
-    ...EMPTY,
-    ...app,
-    salary: app.salary ?? '',
-    appliedDate: app.appliedDate ? app.appliedDate.slice(0, 10) : '',
-  };
-}
-
-// Client-side checks mirror the server rules so users get instant feedback.
-// The server still validates everything; its errors are shown the same way.
-function validate(v) {
-  const errors = {};
-  if (!v.company.trim()) errors.company = 'Company is required';
-  if (!v.role.trim()) errors.role = 'Role is required';
-  if (v.jobUrl && !/^https?:\/\/\S+\.\S+/.test(v.jobUrl)) errors.jobUrl = 'Enter a full URL starting with http:// or https://';
-  if (v.salary !== '' && (Number.isNaN(Number(v.salary)) || Number(v.salary) < 0)) errors.salary = 'Salary must be a positive number';
-  return errors;
-}
+import { formatDate } from '../utils/dates';
+import { toForm, toPayload, validateApplication } from '../utils/applicationForm';
+import FormField from './FormField';
 
 export default function ApplicationForm({ initial, onSubmit, onCancel }) {
   const [values, setValues] = useState(() => toForm(initial));
@@ -38,61 +17,64 @@ export default function ApplicationForm({ initial, onSubmit, onCancel }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    const clientErrors = validate(values);
+    const clientErrors = validateApplication(values);
     setErrors(clientErrors);
+    setFormError('');
     if (Object.keys(clientErrors).length) return;
 
-    const payload = {
-      company: values.company.trim(),
-      role: values.role.trim(),
-      status: values.status,
-      location: values.location.trim(),
-      jobUrl: values.jobUrl.trim(),
-      salary: values.salary === '' ? null : Number(values.salary),
-      notes: values.notes.trim(),
-      ...(values.appliedDate && { appliedDate: values.appliedDate }),
-    };
-
     setSaving(true);
-    setFormError('');
     try {
-      await onSubmit(payload);
+      await onSubmit(toPayload(values));
     } catch (err) {
-      // Map server field errors back onto the inputs.
-      const fieldErrors = Object.fromEntries((err.details || []).map((d) => [d.field, d.message]));
-      setErrors(fieldErrors);
-      setFormError(err.message);
+      // Show server field errors next to the matching inputs.
+      setErrors(Object.fromEntries((err.details || []).map((d) => [d.field, d.message])));
+      // Field problems are shown on the inputs; the banner says what to do.
+      setFormError(err.details?.length ? 'Please fix the highlighted fields.' : err.message);
       setSaving(false);
     }
   }
 
   const field = (name, label, input) => (
-    <label className={`field ${errors[name] ? 'has-error' : ''}`}>
-      <span>{label}</span>
-      {input}
-      {errors[name] && <small className="error-text">{errors[name]}</small>}
-    </label>
+    <FormField label={label} error={errors[name]}>{input}</FormField>
   );
+
+  const history = initial?.statusHistory || [];
 
   return (
     <form className="form" onSubmit={handleSubmit} noValidate>
-      <h2>{initial ? 'Edit application' : 'New application'}</h2>
-      {formError && <div className="alert">{formError}</div>}
+      <h2 id="form-title">{initial ? 'Edit application' : 'New application'}</h2>
+      {formError && <div className="alert" role="alert">{formError}</div>}
 
       <div className="grid">
-        {field('company', 'Company *', <input value={values.company} onChange={set('company')} maxLength={100} autoFocus />)}
-        {field('role', 'Role *', <input value={values.role} onChange={set('role')} maxLength={100} />)}
+        {field('company', 'Company *', <input name="company" value={values.company} onChange={set('company')} maxLength={100} autoFocus />)}
+        {field('role', 'Role *', <input name="role" value={values.role} onChange={set('role')} maxLength={100} />)}
         {field('status', 'Status', (
-          <select value={values.status} onChange={set('status')}>
+          <select name="status" value={values.status} onChange={set('status')}>
             {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
           </select>
         ))}
-        {field('appliedDate', 'Date applied', <input type="date" value={values.appliedDate} onChange={set('appliedDate')} />)}
-        {field('location', 'Location', <input value={values.location} onChange={set('location')} maxLength={100} />)}
-        {field('salary', 'Salary / stipend', <input type="number" min="0" value={values.salary} onChange={set('salary')} />)}
+        {field('location', 'Location', <input name="location" value={values.location} onChange={set('location')} maxLength={100} />)}
+        {field('appliedDate', 'Date applied', <input name="appliedDate" type="date" value={values.appliedDate} onChange={set('appliedDate')} />)}
+        {field('followUpDate', 'Follow-up on', <input name="followUpDate" type="date" value={values.followUpDate} onChange={set('followUpDate')} />)}
+        {field('salary', 'Salary / stipend', <input name="salary" type="number" min="0" step="any" inputMode="decimal" value={values.salary} onChange={set('salary')} />)}
+        {field('jobUrl', 'Job posting URL', <input name="jobUrl" type="url" value={values.jobUrl} onChange={set('jobUrl')} placeholder="https://..." />)}
       </div>
-      {field('jobUrl', 'Job posting URL', <input type="url" value={values.jobUrl} onChange={set('jobUrl')} placeholder="https://..." />)}
-      {field('notes', 'Notes', <textarea rows={3} value={values.notes} onChange={set('notes')} maxLength={2000} />)}
+      {field('notes', 'Notes', <textarea name="notes" rows={3} value={values.notes} onChange={set('notes')} maxLength={2000} />)}
+
+      {history.length > 0 && (
+        <div className="timeline">
+          <span className="timeline-title">Status history</span>
+          <ol>
+            {history.map((h, i) => (
+              <li key={`${h.status}-${h.changedAt}-${i}`}>
+                <span className={`dot dot-${h.status}`} aria-hidden="true" />
+                {STATUS_LABELS[h.status]}
+                <span className="muted"> · {formatDate(h.changedAt)}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       <div className="form-actions">
         <button type="button" className="btn" onClick={onCancel} disabled={saving}>Cancel</button>
