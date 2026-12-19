@@ -275,12 +275,12 @@ npm run lint     # ESLint for both packages
 
 ## AI development experience (Code0)
 
-I used the **Code0** VS Code extension (Code-Zero agent, OpenRouter provider, free "Auto" model) on this repository for two kinds of work: understanding existing code and reviewing/fixing code. I treated its output as a suggestion to be checked, not as an answer: every claim was compared with the real files, and every code change was run through the linter, the full test suite and, where relevant, a test that shows the problem really existed.
+I used the **Code0** VS Code extension (Code-Zero agent, OpenRouter provider, free "Auto" model) on this repository for three kinds of work: understanding existing code, reviewing/fixing code, and planning a new feature. I treated its output as a suggestion to be checked, not as an answer: every claim was compared with the real files, and every code change was run through the linter, the full test suite and, where relevant, a test that shows the problem really existed.
 
 Two honest observations about the experience:
 - The free model was **inconsistent**. A broad request ("review these two files") gave a poor result, while a narrow, specific request gave a useful one. Being precise about the question made the biggest difference.
-- Its output needed review every time. Both of its answers contained mistakes that I found by checking (listed below).
-- I reached the daily limit of the free OpenRouter plan, so I documented the two tasks I completed rather than padding the list.
+- Its output needed review every time. Its answers to tasks 1 and 2 contained mistakes that I found by checking (listed below).
+- I reached the daily limit of the free OpenRouter plan, so I documented what I actually did (two completed tasks and one plan) rather than padding the list.
 
 ### Tasks where I used Code0
 
@@ -295,3 +295,16 @@ Two honest observations about the experience:
 - **How it helped:** The general review opened only one of the two files and reported a meaningless "finding" (comparing a field with itself), which it itself called unnecessary. On the focused question, Code0 confirmed the problem, changed the rule to count bytes with `Buffer.byteLength`, and added tests.
 - **What I verified myself:** I reproduced the bug independently first: a 100-byte and a different 92-byte password with the same first 72 bytes matched the same bcrypt hash. I then ran the linter and the full test suite on Code0's change. Its first version failed lint (an unused variable) and its tests would have passed even without the fix, so I sent it back with those points. For the second version I put the old validator back and confirmed the new tests fail against it and pass with the fix.
 - **Outcome:** Password length is now validated in bytes. Three new tests cover a 100-byte multi-byte password (rejected), exactly 72 bytes (accepted) and 73 bytes (rejected). All 88 API tests and lint pass, and the CI run is green. The change is listed as bug #7 above.
+
+**3. Planning a new feature: application priority (planned, not yet built)**
+- **What I asked:** Plan an optional `priority` field for applications.
+- **How it helped:** Code0 searched the repository, found no existing priority code, and inspected the model, validators, controller, form and card components before writing a plan. It proposed a `low | medium | high` field defaulting to `medium`, editable in the form, shown as a badge on cards and included in the CSV export, with server and client tests. It also noticed a real risk: existing records saved before the change have no `priority`, so the UI must treat a missing value as `medium`.
+- **What I verified myself:** I confirmed that the files the plan names exist and that no priority code is in the repository yet. The plan follows the project's existing pattern (shared enums in `constants.js`, validation mirrored on the client).
+- **Outcome:** The plan is approved as a design, but the implementation had not been run when I hit the free-plan limit, so **the feature is not part of this version**. It is listed under "Planned improvements" below.
+
+## Planned improvements
+
+- Add the `priority` field (low / medium / high) described in Code0 task 3, with filtering by priority.
+- Email or push reminders for follow-ups (today they are shown inside the app).
+- Refresh tokens and a password-reset flow.
+- End-to-end browser tests (for example Playwright) on top of the current API and component tests.
